@@ -1,0 +1,308 @@
+---
+title: "Melanopic light exposure during rotating shifts in ambulance personnel"
+subtitle: "Brief Communication"
+author-meta: "Franziska Bruch, Johannes Zauner, Manuel Spitschan"
+lang: en
+bibliography: format/references.bib
+csl: format/vancouver.csl
+link-citations: true
+format:
+  html:
+    embed-resources: true
+    toc: false
+    anchor-sections: false
+    theme: none
+    section-divs: true
+    include-in-header: format/screen.html
+  pdf:
+    documentclass: article
+    papersize: a4
+    geometry: margin=1in
+    fontsize: 11pt
+    mainfont: Arial
+    sansfont: Arial
+    pdf-engine: xelatex
+    colorlinks: true
+    linkcolor: black
+    urlcolor: black
+    citecolor: black
+    include-in-header:
+      text: |
+        \usepackage{setspace,lineno}
+        \doublespacing
+        \setlength{\parindent}{0pt}
+        \setlength{\parskip}{0.30em}
+        \renewcommand\linenumberfont{\normalfont\tiny\color{gray}}
+        \makeatletter
+        \renewcommand{\maketitle}{\begingroup\setstretch{1.08}\raggedright
+          {\parbox{0.76\linewidth}{\raggedright\Large\bfseries\@title}\par}\endgroup\vspace{0.6em}}
+        \makeatother
+        \AtBeginDocument{\onehalfspacing}
+execute:
+  echo: false
+  warning: false
+  cache: false
+---
+
+```{r}
+#| label: compute-report
+#| include: false
+source("R/report_analysis.R")
+source("R/report_diary.R")
+source("R/report_sun.R")
+source("R/report_figures.R")
+source("R/report_feasibility.R")
+source("R/report_rest.R")
+source("R/trace_explorer.R")
+light <- analyse_light()
+diary <- read_shift_diary(roster = light$roster)
+rest <- analyse_rest(light)
+feasibility <- analyse_feasibility(light, rest, diary)
+write_report_figures(light, rest)
+dir.create("results", showWarnings = FALSE)
+audit <- merge(light$duty_coverage, light$shifts[c("shift_id", "day", "start", "end")], by = "shift_id")
+audit <- audit[order(audit$participant, audit$day), ]
+audit$start <- format(audit$start, "%H:%M", tz = "Europe/Berlin")
+audit$end <- format(audit$end, "%H:%M", tz = "Europe/Berlin")
+write.csv(audit, "results/duty-coverage.csv", row.names = FALSE)
+
+g <- light$group
+stopifnot(identical(as.character(g$shift), c("Early", "Late", "Night")))
+fmt <- function(x, d = 0) formatC(x, format = "f", digits = d, big.mark = ",")
+means <- fmt(g$mean_edi)
+night_mean <- fmt(g$mean_edi[3], 1)
+counts <- table(light$shifts$shift[light$shifts$complete])
+full_minutes <- sum(g$minutes)
+pct <- function(x) paste0(fmt(x, 1), "%")
+time_bins <- with(light$bins30, tapply(pct_250, list(bin30, shift), median))
+omnibus <- light$tests$omnibus
+pairs <- light$tests$pairwise
+adjusted <- setNames(vapply(pairs$p_holm, function(x) format(signif(x, 3), trim = TRUE), ""),
+                     paste(pairs$first, pairs$second, sep = "-"))
+example_worker <- light$example_participant
+example_ids <- subset(light$shifts, participant == example_worker & complete)
+example_ids <- example_ids[match(g$shift, example_ids$shift), ]
+example_night <- subset(light$minutes, shift_id == example_ids$shift_id[3])
+example_early <- subset(light$minutes, shift_id == example_ids$shift_id[1])
+
+# Compare within each person's completely scored night duties. All ten one-minute
+# readings map to their containing clock-aligned movement epoch.
+on <- rest$on_duty[rest$on_duty$eligible, ]
+eligible_nights <- on$shift_id[on$shift == "Night"]
+night <- light$minutes[light$minutes$shift_id %in% eligible_nights, ]
+bin_key <- function(person, time) paste(person, floor(as.numeric(time) / 600))
+bin <- match(bin_key(night$participant, night$time),
+             bin_key(rest$epochs$participant, rest$epochs$time))
+night$rest <- rest$epochs$rest[bin]
+stopifnot(!anyNA(night$rest))
+by_state <- with(night, tapply(edi, list(participant, rest), median))
+paired <- by_state[complete.cases(by_state), , drop = FALSE]
+state_edi <- apply(paired, 2, median)
+after <- rest$group
+# Choose a worker with complete post-duty windows after both late and night shifts.
+followups <- subset(rest$recovery, eligible & main_minutes > 0 & shift %in% c("Late", "Night"))
+both <- intersect(followups$participant[followups$shift == "Late"],
+                  followups$participant[followups$shift == "Night"])
+rest_worker <- if (example_worker %in% both) example_worker else sort(both)[1]
+rest_example <- followups[followups$participant == rest_worker, ]
+rest_example <- rest_example[match(c("Late", "Night"), rest_example$shift), ]
+stopifnot(nrow(rest_example) == 2L, !anyNA(rest_example$main_start))
+rest_clock <- function(i) {
+  format_time <- function(t) format(t, "%H:%M", tz = "Europe/Berlin")
+  paste(format_time(rest_example$main_start[i]), format_time(rest_example$main_end[i]), sep = "–")
+}
+night_sens <- subset(rest$sensitivity, period == "Recovery" & shift == "Night")
+
+figure_files <- c("example-traces", "shift-exposure", "rest-timing")
+captions <- c(
+  paste0("**Figure 1. Wrist activity, melanopic EDI and recording coverage.** ",
+         "**A** One-minute activity (PIM) and **B** melanopic EDI for ", example_worker, " across seven consecutive roster days. ",
+         "Shading marks rostered duties, dashed lines mark Munich sunrise and sunset at the midpoint of the study period, and grey marks time outside the study window. ",
+         "Activity uses a square-root scale and light the base-10 logarithm of (1 + EDI). Ticks give original units. ",
+         "**C** Coverage across each worker’s seven roster days. Black marks missing in-window minutes."),
+  paste0("**Figure 2. Distribution and timing of melanopic EDI by shift.** ",
+         "**A** Each point is one worker’s arithmetic mean across complete duties of that type. ",
+         "Horizontal marks show the group medians. Violin widths show the density of participant values on the logarithmic scale, trimmed to their observed range. ",
+         "**B** Thin curves show individual workers’ cumulative distributions. Heavy curves are their pointwise medians. The intercept gives the percentage of minutes ",
+         "recorded as zero. The vertical dashed line marks 250 lx. **C** Percentage of minutes reaching 250 lx in successive 30-minute intervals after duty onset. ",
+         "Lines show medians across workers and shading the interquartile range. Early, late and night shifts contributed ",
+         paste(as.integer(counts), collapse = ", "), " complete duties from ",
+         paste(g$n_people, collapse = ", "), " workers, respectively."),
+  paste0("**Figure 3. Timing and duration of sustained rest after duty.** ",
+         "**A** Each grey line shows the 16-hour follow-up for one duty. The coloured segment is its longest movement-defined rest episode. ",
+         "The dashed line marks midnight after the duty start date. Open endpoints mark episodes that reach an observation boundary. ",
+         "**B** Total rest within each follow-up, grouped by the preceding shift. Open points show individual windows and filled points each worker’s mean. Horizontal lines span the participant means and vertical ticks mark their medians. ",
+         "Early, late and night estimates include ", paste(after$duties, collapse = ", "),
+         " windows from ", paste(after$n_people, collapse = ", "), " workers, respectively.")
+)
+alts <- c("A worker’s wrist activity and melanopic EDI aligned to shifts, sunrise and sunset, with recording coverage for all eight workers below.",
+          "Shift-grouped worker means, cumulative minute distributions and time at or above 250 lx in 30-minute bins.",
+          "Clock timing of the longest post-duty rest interval and total rest over 16 hours, grouped by preceding shift.")
+figure_block <- function(i) {
+  width <- if (i == 1L && knitr::is_latex_output()) "96%" else "100%"
+  paste0("\n\n![](figures/", figure_files[i], ".png){width=", width, " fig-alt=\"", alts[i],
+         "\"}\n\n", captions[i], "\n\n")
+}
+```
+
+**Franziska Bruch**^1^, **Johannes Zauner**^1^, **Manuel Spitschan**^1,2,3^
+
+^1^ Technical University of Munich, Munich, Germany  
+^2^ Max Planck Institute for Biological Cybernetics, Tübingen, Germany  
+^3^ TUMCREATE Ltd., Singapore, Singapore  
+Correspondence to Manuel Spitschan, [manuel.spitschan@tum.de](mailto:manuel.spitschan@tum.de)
+
+\linenumbers
+
+## Abstract
+
+**Background** Evening light can delay the circadian clock and sleep onset. Rotating shifts change when workers encounter daylight and electric light relative to their working and sleeping hours.
+
+**Objective** To quantify melanopic light exposure during early, late and night ambulance duties and assess the feasibility of recording light and activity throughout a rotation.
+
+**Methods** Eight ambulance personnel aged 23–31 years in Munich, Germany, wore wrist sensors that recorded light and activity every minute for seven rostered days. We collected duty schedules, shift diaries of sleep and perceived sunlight, and end-of-study reports of sensor comfort.
+
+**Results** Across `r sum(counts)` complete duties, the median of workers’ mean melanopic equivalent daylight illuminance (EDI) was `r means[1]` lx on early shifts, `r means[2]` lx on late shifts and `r night_mean` lx on nights (exact within-worker test, *p* = `r fmt(omnibus$p,5)`). The median proportion of duty minutes reaching 250 lx was `r pct(g$pct_250[1])`, `r pct(g$pct_250[2])` and `r pct(g$pct_250[3])`, respectively. Participants generally found the wrist sensor acceptable to wear.
+
+**Significance** Wrist monitoring captured the timing and magnitude of personal light exposure as ambulance personnel moved between shift types, including short exposures that a whole-shift average obscures.
+
+## Impact statement
+
+The timing of light exposure is a modifiable risk factor for circadian disruption and disturbed sleep. Rotating shifts change when personnel encounter light relative to both work and recovery sleep. Measuring exposure in the field is therefore essential to assessing this occupational risk. In this pilot and feasibility study, wrist recordings showed when ambulance personnel encountered bright light during work and how exposure changed when they rested.
+
+**Keywords** Occupational exposure, light dosimetry, melanopic illuminance, shift work, emergency medical services
+
+\newpage
+\doublespacing
+
+## Introduction
+
+Light reaching the eye synchronizes the human circadian clock to the day–night cycle. Bright light early in the biological night can delay the clock, whereas exposure later in the biological night can advance it [@khalsa]. Reading from a light-emitting screen before bed can delay circadian phase and sleep onset and reduce next-morning alertness [@chang]. In UK Biobank, brighter nights measured at the wrist were associated with higher incidence of type 2 diabetes and cardiovascular disease and with higher mortality [@windred; @cardiovascular; @mortality]. A cross-sectional analysis of the same cohort also found associations with psychiatric disorders [@psychiatric].
+
+For ambulance personnel, the same clock hour can fall at the start of duty, at its end or during recovery sleep. Within a duty, light changes between the station, the ambulance and the scene of a call. Personal light recordings in emergency and hospital workers have shown substantial variation within occupational groups [@hall]. Wearable light loggers can follow a worker between settings, but their performance depends on the device, its placement and its intended use [@v3; @duijnhoven]. How consistently ambulance personnel can wear a wrist logger during patient care and recovery sleep, and how much of a rotation it captures, remain practical questions.
+
+We examined when bright intervals occurred during early, late and night duties, how exposure differed within workers across shifts, and how much of a rotation could be assessed with wrist sensors and brief questionnaires.
+
+## Participants and methods
+
+Eight full-time ambulance personnel in Munich, Germany, took part in September and October 2025 [@bruch]. The sample included six paramedics and two emergency medical technicians, four women and four men, aged 23–31 years (mean 25.3, SD 2.8). Each seven-day roster included at least two nights. Of ten planned participants, one was excluded after an activity-channel failure and one because of illness.
+
+Participants wore an ActLumus sensor (AL0101, Condor Instruments, São Paulo, Brazil) on the wrist during usual duties and time off. It recorded one-minute measurements of light, activity and temperature. We analysed melanopic EDI, the illuminance of standard daylight that gives the same melanopsin-weighted irradiance as the measured light, in lux (lx) [@cie]. Rostered early duties ran from 06:30 to 14:30, late duties from 14:30 to 22:30 and nights from 22:30 to 06:30 the following day. Figure 1A–B shows the first study code with a complete duty of each type. We used Munich sunrise and sunset (48.149°N, 11.570°E) at the study midpoint, 5 October 2025, as a seasonal reference for the date-free traces.
+
+For each worker and shift type, we pooled minutes from duties with all 480 light readings, retaining recorded zeros. We calculated the mean, median, cumulative distribution and percentage of minutes reaching 250 lx. We also calculated this percentage in 30-minute intervals from duty onset. Group summaries weighted workers equally. For healthy adults on regular daytime schedules, Brown et al. recommend at least 250 lx melanopic EDI at the eye during the day, at most 10 lx in the three hours before bedtime and at most 1 lx during sleep [@brown]. We used the daytime value as a common reference across shifts.
+
+We conducted the analyses in R (version 4.5.0). We compared each worker’s mean EDI across their observed shift types using the Skillings–Mack rank statistic for incomplete blocks [@skillings]. We calculated its exact null distribution by enumerating every rearrangement of the available shift labels within workers. This retains workers who contributed only two shift types and assumes the labels are exchangeable within a worker under the null. Pairwise comparisons used two-sided exact sign tests of the paired differences, with Holm adjustment for three comparisons.
+
+To estimate sustained rest independently of light, we adapted the Munich Actimetry Sleep Detection Algorithm [@masda]. Three consecutive 10-minute activity bins at or below 15% of the local 24-hour mean initiated a rest episode. Correlation with the subsequent activity pattern determined its end. Bins required complete minute records and at least 12 hours of valid local context. We summarized rest during each fully scored duty and over the following 16 hours if that entire period was scorable and free of further duties. We repeated the analysis at 10% and 25% activity thresholds.
+
+Shift diaries asked about sleep on duty and sunlight relative to days off. We summed responses by shift type. End-of-study questionnaires asked about discomfort and perceived changes in general or sleep behaviour. We coded an item as missing when the questionnaire summary contained no explicit response. OpenAI Codex (desktop version 26.1120.50957) assisted with manuscript preparation, analysis code and figure generation.
+
+## Results
+
+### Recording coverage and feasibility
+
+The eight rosters comprised `r nrow(light$shifts)` duties and `r sum(light$roster$code == "F")` days off. Of `r fmt(sum(audit$scheduled_minutes))` scheduled duty minutes, `r fmt(sum(audit$recorded_minutes))` were recorded within the study windows. Three duties had partial coverage because `r fmt(sum(audit$trimmed_minutes))` scheduled minutes fell outside the study windows, and recording began `r sum(audit$absent_minutes)` minutes into one early shift (Figure 1C).
+
+End-of-study questionnaires assessed how workers experienced the sensor during routine ambulance work (@tbl-feasibility). Seven workers reported no discomfort. One described sweating and pressure from the strap during physical work. All eight reported unchanged sleep behaviour, and seven reported unchanged general behaviour.
+
+```{r}
+#| output: asis
+if (knitr::is_html_output()) cat(feasibility_table(feasibility))
+```
+
+Figure 1A–B follows `r example_worker` from work into time off. On roster day `r example_ids$day[1]`, early duty began at 06:30. Wrist melanopic EDI reached `r fmt(max(example_early$edi))` lx, and `r sum(example_early$edi >= 250)` of 480 minutes reached 250 lx. Night duty began at 22:30 on roster day `r example_ids$day[3]`. EDI peaked at `r fmt(max(example_night$edi))` lx, but the median minute was `r fmt(median(example_night$edi),1)` lx and only `r sum(example_night$edi >= 250)` minutes reached 250 lx.
+
+```{r}
+#| output: asis
+if (knitr::is_html_output()) {
+  cat(figure_block(1))
+  cat("\n\n```{=html}\n", trace_explorer_html(light, rest), "\n```\n\n", sep = "")
+}
+```
+
+### Melanopic light exposure by shift type
+
+The `r counts[1]` complete early, `r counts[2]` late and `r counts[3]` night duties contributed `r fmt(full_minutes)` minutes. Median participant means were `r means[1]` lx on early shifts (interquartile range `r fmt(g$mean_edi_q1[1])`–`r fmt(g$mean_edi_q3[1])`), `r means[2]` lx on late shifts (`r fmt(g$mean_edi_q1[2])`–`r fmt(g$mean_edi_q3[2])`) and `r night_mean` lx on nights (`r fmt(g$mean_edi_q1[3],1)`–`r fmt(g$mean_edi_q3[3],1)`). Within-worker exposure differed across shift types (Skillings–Mack statistic `r fmt(omnibus$statistic,2)`, exact *p* = `r fmt(omnibus$p,5)`, Figure 2A). Mean EDI was higher on late shifts than on nights for all seven paired workers (median paired difference `r fmt(pairs$median_difference[3])` lx, Holm-adjusted *p* = `r adjusted["Late-Night"]`). All six early–night pairs also had higher early values (median difference `r fmt(pairs$median_difference[2])` lx, adjusted *p* = `r adjusted["Early-Night"]`). Four of five early–late pairs had higher early values (median difference `r fmt(pairs$median_difference[1])` lx, adjusted *p* = `r adjusted["Early-Late"]`).
+
+The medians of personal minute medians were `r fmt(g$median_edi[1])`, `r fmt(g$median_edi[2])` and `r fmt(g$median_edi[3],1)` lx on early, late and night shifts (Figure 2B). On nights, the median percentage of minutes registering zero was `r pct(g$pct_zero[3])`. The median proportion of minutes reaching 250 lx rose from `r pct(time_bins[1,"Early"])` in the first half-hour of early duty to `r pct(time_bins[16,"Early"])` in the last half-hour. On late duty it fell from `r pct(time_bins[1,"Late"])` to `r pct(time_bins[16,"Late"])` (Figure 2C). Workers reported less sunlight than on days off for `r diary$sunlight_less[1]` of `r diary$n[1]` early, `r diary$sunlight_less[2]` of `r diary$n[2]` late and `r diary$sunlight_less[3]` of `r diary$n[3]` night duties.
+
+```{r}
+#| output: asis
+if (knitr::is_html_output()) cat(figure_block(2))
+```
+
+### Sleep reports and movement-defined rest
+
+Workers reported sleeping on `r diary$sleep_yes[1]` of `r diary$n[1]` early, `r diary$sleep_yes[2]` of `r diary$n[2]` late and `r diary$sleep_yes[3]` of `r diary$n[3]` night duties. During fully scored nights, the median participant mean time in sustained rest was `r fmt(rest$on_duty_group$rest_minutes[3]/60,1)` hours. All eight workers had lower median EDI within night-duty rest than outside it (group medians `r fmt(state_edi["TRUE"])` and `r fmt(state_edi["FALSE"],1)` lx).
+
+Of `r sum(counts)` complete duties, `r sum(after$duties)` had a fully scored, duty-free 16-hour follow-up (Figure 3). For `r rest_worker`, the longest rest episode after one late duty fell at `r rest_clock(1)` and the longest after one night duty at `r rest_clock(2)` (local time). Median participant means for total post-duty rest were `r paste(fmt(after$rest_minutes / 60,1), collapse = ", ")` hours following early, late and night duties, respectively. Using 10% and 25% movement thresholds gave estimates of `r fmt(night_sens$rest_minutes[night_sens$method=="10% threshold"]/60,1)` and `r fmt(night_sens$rest_minutes[night_sens$method=="25% threshold"]/60,1)` hours following nights.
+
+```{r}
+#| output: asis
+if (knitr::is_html_output()) cat(figure_block(3))
+```
+
+## Discussion
+
+Wrist melanopic EDI was highest on early duties and lowest on nights. This ordering persisted when partial duties were included or when records with discrepant identifiers or duty times were excluded. On late shifts, bright exposure occurred mainly in the first part of the duty, which began in daylight. A wearable study of healthcare workers, including paramedics, likewise found greater bright exposure on day shifts and seasonal variation [@hartmeyer].
+
+Brown et al.’s daytime recommendation concerns light reaching the eye in people who sleep at night [@brown]. On early duty, the median worker spent `r pct(g$pct_250[1])` of recorded minutes at or above the daytime reference at the wrist. Wrist orientation, sleeves and bedding affect how closely these readings represent light at the eye [@figueiro]. The wrist measurements therefore cannot establish whether an individual met the recommendation.
+
+There is no established set of melanopic EDI targets for early, late and night duties across a rapidly rotating roster. Clinical guidance on shift work disorder discusses timed bright light for selected workers and recognizes that adaptation to nights is generally unrealistic when shifts change frequently [@aasm]. For an ambulance crew, the same night duty may include an opportunity to sleep and a call that requires immediate alertness. Here workers reported sleep on `r diary$sleep_yes[3]` of `r diary$n[3]` nights, and wrist EDI was lower during sustained rest in every worker with night data. The diaries lack episode times, so agreement with individual sleep episodes cannot be assessed. Quiet wakefulness can also resemble sleep in wrist actigraphy [@gao].
+
+This study covers one autumn week per worker. The observational rosters and small number of paired workers limit inference about shift effects independent of duty order, daylight and call assignments. We measured neither circadian phase nor subsequent health outcomes. Repeating these measurements across seasons and linking them to timed sleep and call records would help test which parts of a rotation matter for sleep and alertness.
+
+## Data and code availability
+
+The de-identified minute-level light and activity measurements, relative duty rosters, questionnaire counts and executable Quarto notebook are available in the [study repository on GitHub](https://github.com/tscnlab/BruchEtAl_ambulance-light). The data are licensed under Creative Commons Attribution 4.0 International (CC BY 4.0) and the analysis code under the GNU General Public License version 3 (GPL-3.0-only).
+
+## References
+
+::: {#refs}
+:::
+
+## Acknowledgments
+
+We thank the ambulance personnel who recorded their light exposure during their working week.
+
+## Author contributions
+
+Contributions are reported using the CRediT taxonomy.
+
+**Franziska Bruch** — Investigation, data curation, formal analysis, software.  
+**Johannes Zauner** — Formal analysis.  
+**Manuel Spitschan** — Supervision, resources.
+
+## Funding
+
+The Max Planck Research Group Translational Sensory & Circadian Neuroscience funded the study.
+
+## Ethical approval
+
+The Ethics Committee of the Technical University of Munich approved the study protocol (2024-118-S-SB). Participants received verbal and written information about the study, data use and the right to withdraw. All participants gave informed consent. The study followed the Declaration of Helsinki, and participation was voluntary and unpaid.
+
+## Competing interests
+
+Franziska Bruch declares no competing interests.
+
+{{< include format/disclosures.md >}}
+
+::: {.content-visible when-format="pdf"}
+
+\newpage
+
+## Figure legends
+
+```{r}
+#| output: asis
+if (knitr::is_latex_output()) cat(paste(vapply(1:3, figure_block, ""), collapse = "\n\n\\newpage\n\n"))
+```
+
+\newpage
+
+```{r}
+#| output: asis
+if (knitr::is_latex_output()) cat(feasibility_table(feasibility))
+```
+
+:::

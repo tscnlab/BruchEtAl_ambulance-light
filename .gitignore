@@ -1,0 +1,12 @@
+.DS_Store
+.Rhistory
+.RData
+.Rproj.user/
+.build/
+.quarto/
+report_files/
+report_cache/
+report.knit.md
+report.tex
+report.log
+Rplots.pdf

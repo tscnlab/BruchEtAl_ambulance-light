@@ -1,0 +1,58 @@
+<style>
+:root { font-family: Arial, sans-serif; color: #172f36; background: white; }
+body { margin: 0 auto; max-width: 48rem; padding: 3.2rem 1.5rem 5rem 4.25rem; }
+main, #quarto-content { max-width: 100%; }
+#title-block-header { margin-bottom: 1.75rem; }
+h1 { margin: 0; font-size: clamp(2.05rem, 5vw, 3rem); line-height: 1.08; letter-spacing: -.025em; text-wrap: balance; }
+.subtitle { margin: .75rem 0 0; color: #42626a; font-size: 1.06rem; }
+h2 { font-size: 1.45rem; line-height: 1.22; margin: 1.85em 0 .45em; }
+p, .csl-entry { font-size: 1.04rem; line-height: 1.63; margin: .75em 0; }
+a { color: #135b6b; text-underline-offset: .15em; overflow-wrap: anywhere; }
+img { max-width: 100%; height: auto; }
+figure { margin: 1.7rem 0 .9rem; }
+sup { line-height: 0; }
+.csl-entry { display: flex; gap: .6em; }
+.csl-left-margin { flex: 0 0 1.5em; }
+p[data-lines] { position: relative; }
+p[data-lines]::before { content: attr(data-lines); white-space: pre; position: absolute;
+  top: 0; right: calc(100% + .95rem); color: #677a7f; font-size: .65rem;
+  line-height: var(--line-height); text-align: right;
+  font-variant-numeric: tabular-nums; pointer-events: none; user-select: none; }
+#tbl-feasibility { margin: 1.5rem 0 2rem; }
+#tbl-feasibility figure { margin: 0; }
+#tbl-feasibility figcaption { text-align: left; line-height: 1.45; }
+#tbl-feasibility .quarto-float-caption { margin-bottom: 1rem; }
+#tbl-feasibility .quarto-layout-cell, #tbl-feasibility .quarto-figure { width: 100%; }
+#tbl-feasibility .quarto-subfloat-caption { margin: .55rem 0; font-style: normal; font-weight: bold; }
+#tbl-feasibility table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+#tbl-feasibility th, #tbl-feasibility td { padding: .38em .55em; border-bottom: 1px solid #d5dddd; }
+#tbl-feasibility thead { background-color: #edf2f2; border-top: 1px solid #748b8b; }
+#tbl-feasibility th:first-child { width: 48%; }
+@media (max-width: 600px) {
+  #tbl-feasibility table { font-size: .83rem; }
+  #tbl-feasibility th, #tbl-feasibility td { padding: .4em .25em; }
+}
+@media (max-width: 600px) {
+  body { padding: 1.7rem 1rem 3rem 2.5rem; }
+  p[data-lines]::before { right: calc(100% + .55rem); }
+}
+@media print { body { padding: 0; } }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  function numberLines() {
+    let line = 1;
+    document.querySelectorAll('section > p').forEach(p => {
+      const height = p.getBoundingClientRect().height;
+      const leading = parseFloat(getComputedStyle(p).lineHeight);
+      if (!height || !leading || p.querySelector('img')) return;
+      const count = Math.round(height / leading);
+      p.style.setProperty('--line-height', leading + 'px');
+      p.dataset.lines = Array.from({length: count}, () => line++).join('\n');
+    });
+  }
+  numberLines();
+  document.fonts.ready.then(numberLines);
+  new ResizeObserver(numberLines).observe(document.body);
+});
+</script>
