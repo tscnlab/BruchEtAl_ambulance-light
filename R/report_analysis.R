@@ -191,7 +191,15 @@ analyse_light <- function(root = ".") {
   coverage <- data.frame(participant = windows$participant, id_agrees = !windows$linkage_uncertain)
   concordant <- participant$participant %in% coverage$participant[coverage$id_agrees]
   available_types <- table(participant$participant)
-  example <- min(names(available_types)[available_types == nlevels(shifts$shift)])
+  # Illustrate all three complete duty types and the return to a late duty
+  # directly after a night shift. The released label breaks any roster ties.
+  night_to_late <- vapply(split(roster$shift, roster$participant), function(shifts) {
+    any(head(shifts, -1L) == "Night" & tail(shifts, -1L) == "Late")
+  }, logical(1))
+  candidates <- intersect(names(available_types)[available_types == nlevels(shifts$shift)],
+                          names(night_to_late)[night_to_late])
+  stopifnot(length(candidates) > 0L)
+  example <- min(candidates)
   c(list(windows = windows, roster = roster, shifts = shifts, example_participant = example,
          coverage = coverage, minutes = all_minutes,
          participant = participant, group = group_summary(participant),

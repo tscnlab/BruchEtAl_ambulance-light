@@ -4,7 +4,6 @@ trace_explorer_data <- function(light, rest) {
   tz <- "Europe/Berlin"
   roster <- light$roster
   roster <- roster[order(roster$participant != light$example_participant, roster$participant, roster$day), ]
-  solar <- munich_sun_reference
   minutes <- light$minutes
   day_id <- paste(minutes$participant, format(minutes$time, "%Y-%m-%d", tz = tz))
   groups <- split(minutes, day_id)
@@ -13,6 +12,7 @@ trace_explorer_data <- function(light, rest) {
   epochs_by_day <- split(epochs, epoch_day)
   days <- lapply(seq_len(nrow(roster)), function(i) {
     day <- roster[i, ]
+    solar <- munich_sun_reference[match(day$day, munich_sun_reference$day), ]
     key <- paste(day$participant, day$date)
     records <- groups[[key]]
     scored <- epochs_by_day[[key]]

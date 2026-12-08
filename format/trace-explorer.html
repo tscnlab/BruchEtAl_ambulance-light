@@ -13,7 +13,7 @@
   <label for="trace-cursor">Inspect a minute</label>
   <input id="trace-cursor" type="range" min="0" max="1439" step="1" value="720">
   <output id="trace-readout" for="trace-person trace-day trace-cursor"></output>
-  <p>Gold shows reference daylight in Munich. The same autumn sunrise and sunset apply to every roster day. Grey in the traces marks missing readings. In the rest strip, purple marks rest inferred from movement, cream marks other scored time and grey marks unscored time. The light trace uses a base-10 logarithm of (1 + EDI) and the movement trace a square-root scale. Both retain recorded zeros and label original units. Coloured backgrounds mark early, late and night duties.</p>
+  <p>Gold shows daylight in Munich for an illustrative week, 2–8 October. Day 1 uses the first day of that week for every worker. Grey in the traces marks missing readings. In the rest strip, purple marks rest inferred from movement, cream marks other scored time and grey marks unscored time. The light trace uses a base-10 logarithm of (1 + EDI) and the movement trace a square-root scale. Both retain recorded zeros and label original units. Coloured backgrounds mark early, late and night duties.</p>
 </details>
 <style>
 #trace-explorer { margin: 1.4rem 0 2rem; padding: .8rem 1rem; border: 1px solid #becbcb; border-radius: 4px; }
@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', () => {
     svg.setAttribute('viewBox', '0 0 ' + plotWidth + ' ' + (plotBottom + 46));
     svg.querySelectorAll(':scope > :not(title)').forEach(node => node.remove());
     const d = day();
-    document.getElementById('trace-sun').textContent = 'Shared autumn reference for Munich · Sunrise ' + clock(d.sunrise) + ' · Sunset ' + clock(d.sunset) + ' · Local time (CEST)';
+    document.getElementById('trace-sun').textContent = 'Munich reference week · Sunrise ' + clock(d.sunrise) + ' · Sunset ' + clock(d.sunset) + ' · Local time (CEST)';
     const label = (xx, yy, text, anchor = 'start', color = '#36535b') =>
       element('text', {x: xx, y: yy, 'text-anchor': anchor, fill: color, 'font-size': 11}, text);
     element('rect', {x: left, y: 5, width: right-left, height: 18, fill: '#f1f3f3'});

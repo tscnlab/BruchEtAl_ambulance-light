@@ -79,10 +79,10 @@ write_example_traces <- function(light, path) {
   tz <- "Europe/Berlin"
   days$midnight <- as.POSIXct(paste(days$date, "00:00:00"), tz = tz)
   local_hour <- function(time, midnight) as.numeric(difftime(time, midnight, units = "hours"))
-  days$day <- factor(days$day, levels = 1:7, labels = paste("Day", 1:7))
-  solar <- munich_sun_reference
+  solar <- munich_sun_reference[match(days$day, munich_sun_reference$day), ]
   clock_label <- function(t) format(t + 30, "%H:%M", tz = tz)
-  solar_label <- paste0("Munich reference\n", clock_label(solar$sunrise), "\u2013", clock_label(solar$sunset))
+  strip_labels <- paste0("Day ", days$day, "\n", clock_label(solar$sunrise), "\u2013", clock_label(solar$sunset))
+  days$day <- factor(days$day, levels = days$day, labels = strip_labels)
 
   # Intersect roster/coverage intervals with each calendar date; one night duty
   # draws from its start to midnight on one row and from midnight to end on the next.
@@ -101,9 +101,9 @@ write_example_traces <- function(light, path) {
   # Interrupt the line at every absent minute, including a change of date.
   minute <- floor(as.numeric(data$time) / 60)
   data$run <- cumsum(c(TRUE, diff(minute) != 1L | diff(index) != 0L))
-  borders <- data.frame(hour = c(solar$sunrise_minute, solar$sunset_minute) / 60)
+  borders <- data.frame(day = rep(days$day, 2L), hour = c(solar$sunrise_minute, solar$sunset_minute) / 60)
 
-  channel <- function(value, heading, breaks, labels, top, dates_on_left, ink) {
+  channel <- function(value, heading, breaks, labels, top, days_on_left, ink) {
     d <- data
     d$value <- value
     plot <- ggplot(d, aes(hour, value)) +
@@ -117,7 +117,7 @@ write_example_traces <- function(light, path) {
       facet_grid(rows = vars(day), switch = "y") +
       scale_fill_manual(NULL, values = c(Early = "#f4dda2", Late = "#c1e0d9", Night = "#d9d4e9", "No record" = "#bbbdbb"),
                         breaks = c(names(duty_colours), "No record"), labels = c(duty_labels, "No record")) +
-      scale_linetype_manual(NULL, values = c("Munich reference" = "dashed"), labels = solar_label) +
+      scale_linetype_manual(NULL, values = c("Munich reference" = "dashed"), labels = "Munich reference rise / set") +
       guides(fill = guide_legend(order = 1), linetype = guide_legend(order = 2)) +
       scale_x_continuous(breaks = seq(0, 24, 6), labels = c("00", "06", "12", "18", "24"),
                          limits = c(0, 24), expand = expansion(add = 0.18)) +
@@ -133,7 +133,7 @@ write_example_traces <- function(light, path) {
             panel.grid.major.x = element_line(colour = "#eee8d5", linewidth = 0.50),
             plot.margin = margin(4, 4, 3, 4)) +
       labs(title = heading, x = "Local clock hour", y = NULL)
-    if (!dates_on_left) plot <- plot + theme(strip.text.y.left = element_blank())
+    if (!days_on_left) plot <- plot + theme(strip.text.y.left = element_blank())
     plot
   }
   activity_trace <- channel(sqrt(data$pim), panel_heading("A", "Wrist activity (PIM)"),
@@ -144,7 +144,7 @@ write_example_traces <- function(light, path) {
                          max(log10(1 + data$edi), na.rm = TRUE), FALSE, "#076082")
   save_panels(list(activity_trace, light_trace, coverage_timeline(light)),
               matrix(c(1, 2, 3, 3), nrow = 2, byrow = TRUE), path, height_mm = 188,
-              row_heights = c(2.6, 1), col_widths = c(1.08, 1), legend_plot = activity_trace, legend_after = 1)
+              row_heights = c(2.6, 1), col_widths = c(1.17, 1), legend_plot = activity_trace, legend_after = 1)
 }
 
 write_exposure_figure <- function(light, path) {
@@ -238,7 +238,7 @@ coverage_timeline <- function(light) {
     report_style() +
     theme(panel.grid.major = element_blank(), legend.position = "bottom", axis.text.y = element_text(size = 7.4),
           legend.key.height = grid::unit(2.4, "mm"), legend.key.width = grid::unit(3.8, "mm"),
-          legend.text = element_text(size = 8), legend.margin = margin(0, 0, 0, 0), plot.margin = margin(0, 4, 0, 4)) +
+          legend.text = element_text(size = 8), legend.margin = margin(0, 0, 0, 0), plot.margin = margin(0, 4, 3, 4)) +
     labs(title = panel_heading("C", "Recording coverage across all eight workers"), x = "Roster day", y = NULL)
 }
 
