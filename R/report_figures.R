@@ -35,7 +35,17 @@ save_panels <- function(plots, arrangement, path, height_mm, legend_plot = NULL,
                         row_heights = rep(1, nrow(arrangement)),
                         col_widths = rep(1, ncol(arrangement)), legend_after = nrow(arrangement)) {
   dir.create(dirname(path), showWarnings = FALSE, recursive = TRUE)
-  grDevices::png(path, width = 178, height = height_mm, units = "mm", res = 600, bg = "white")
+  if (tolower(tools::file_ext(path)) == "pdf") {
+    if (capabilities("aqua")) {
+      grDevices::quartz(type = "pdf", file = path, width = 178 / 25.4, height = height_mm / 25.4,
+                        title = "Manuscript figure", family = "Arial", bg = "white")
+    } else {
+      grDevices::cairo_pdf(path, width = 178 / 25.4, height = height_mm / 25.4,
+                           family = "Arial", bg = "white")
+    }
+  } else {
+    grDevices::png(path, width = 178, height = height_mm, units = "mm", res = 600, bg = "white")
+  }
   on.exit(grDevices::dev.off(), add = TRUE)
   heights <- grid::unit(row_heights, "null")
   row_map <- seq_len(nrow(arrangement))
@@ -93,7 +103,7 @@ write_example_traces <- function(light, path) {
     spans[spans$finish > spans$begin, ]
   }
   duty <- day_segments(subset(light$shifts, participant == id, c(start, end, shift)))
-  missing <- day_segments(subset(light$coverage_runs, participant == id & status != "Recorded", c(start, end)))
+  coverage <- day_segments(subset(light$coverage_runs, participant == id, c(start, end, status)))
   data <- subset(light$minutes, participant == id)
   index <- match(as.Date(data$time, tz = tz), days$date)
   data$day <- days$day[index]
@@ -107,15 +117,23 @@ write_example_traces <- function(light, path) {
     d <- data
     d$value <- value
     plot <- ggplot(d, aes(hour, value)) +
+      # Use white for recorded off-duty time so the plot background does not
+      # suggest another roster category. Duties and gaps overlay this layer.
+      geom_rect(data = subset(coverage, status == "Recorded"),
+                aes(xmin = begin, xmax = finish, ymin = -Inf, ymax = Inf),
+                fill = "white", inherit.aes = FALSE) +
+      geom_vline(xintercept = seq(0, 24, 6), colour = "#e3e7e6", linewidth = 0.36) +
+      geom_hline(yintercept = breaks[breaks <= 1.12*top], colour = "#e3e7e6", linewidth = 0.36) +
       geom_rect(data = duty, aes(xmin = begin, xmax = finish, ymin = -Inf, ymax = Inf, fill = shift),
                 inherit.aes = FALSE) +
-      geom_rect(data = missing, aes(xmin = begin, xmax = finish, ymin = -Inf, ymax = Inf, fill = "No record"),
-                inherit.aes = FALSE, alpha = 0.72) +
+      geom_rect(data = subset(coverage, status != "Recorded"),
+                aes(xmin = begin, xmax = finish, ymin = -Inf, ymax = Inf, fill = "No record"),
+                inherit.aes = FALSE) +
       geom_vline(data = borders, aes(xintercept = hour, linetype = "Munich reference"), colour = "#9b5b16",
                  linewidth = 0.50) +
       geom_line(aes(group = run), colour = ink, linewidth = 0.50, na.rm = TRUE) +
       facet_grid(rows = vars(day), switch = "y") +
-      scale_fill_manual(NULL, values = c(Early = "#f4dda2", Late = "#c1e0d9", Night = "#d9d4e9", "No record" = "#bbbdbb"),
+      scale_fill_manual(NULL, values = c(Early = "#efc9bb", Late = "#c1e0d9", Night = "#d9d4e9", "No record" = "#c4c7c6"),
                         breaks = c(names(duty_colours), "No record"), labels = c(duty_labels, "No record")) +
       scale_linetype_manual(NULL, values = c("Munich reference" = "dashed"), labels = "Munich reference rise / set") +
       guides(fill = guide_legend(order = 1), linetype = guide_legend(order = 2)) +
@@ -149,31 +167,35 @@ write_example_traces <- function(light, path) {
 
 write_exposure_figure <- function(light, path) {
   p <- light$participant
-  # Deterministic dot offsets expose close estimates; each bar is the median
-  # of the individual means. Bars span the group and have no baseline on the log axis.
-  p <- p[order(p$shift, p$mean_edi, p$participant), ]
-  p$x <- as.integer(p$shift) + ave(as.numeric(p$mean_edi), p$shift, FUN = function(x) {
+  # Plot log10(x + 0.1) for the points and violin densities. A reported
+  # geometric mean of zero therefore stays visible at its original value.
+  p <- p[order(p$shift, p$geo_edi, p$participant), ]
+  p$y <- log_zero_inflated(p$geo_edi)
+  p$x <- as.integer(p$shift) + ave(p$geo_edi, p$shift, FUN = function(x) {
     rep(c(-0.15, 0.08, -0.02, 0.17), length.out = length(x))
   })
-  medians <- aggregate(mean_edi ~ shift, p, median)
-  medians$x <- as.integer(medians$shift)
+  means <- light$group
+  means$x <- as.integer(means$shift)
+  means$y <- log_zero_inflated(means$geo_edi)
+  ticks <- c(0, 0.1, 1, 10, 100, 1000, 10000)
   compact <- report_style() +
     theme(plot.title = element_text(size = 9.8, margin = margin(b = 5)),
           axis.title = element_text(size = 8.2), axis.text = element_text(size = 7.7),
           plot.margin = margin(4, 3, 4, 2))
-  individual <- ggplot(p, aes(x, mean_edi, colour = shift, shape = shift)) +
-    geom_violin(aes(x = as.integer(shift), y = mean_edi, group = shift, colour = shift, fill = shift),
+  individual <- ggplot(p, aes(x, y, colour = shift, shape = shift)) +
+    geom_violin(aes(x = as.integer(shift), y = y, group = shift, colour = shift, fill = shift),
                 inherit.aes = FALSE, width = 0.78, scale = "width", trim = TRUE, alpha = 0.17,
                 linewidth = 0.50, show.legend = FALSE) +
     scale_fill_manual(values = duty_colours, guide = "none") +
-    geom_segment(data = medians, aes(x = x - 0.31, xend = x + 0.31, y = mean_edi, yend = mean_edi),
+    geom_segment(data = means, aes(x = x - 0.31, xend = x + 0.31, y = y, yend = y),
                  inherit.aes = FALSE, colour = "#18383f", linewidth = 0.88) +
     geom_point(size = 1.65) +
-    scale_y_log10(breaks = c(1, 10, 100, 1000, 10000), labels = c("1", "10", "100", "1k", "10k"),
-                  limits = c(1, 10000), expand = expansion(mult = 0.025)) +
+    expand_limits(y = log_zero_inflated(1000)) +
+    scale_y_continuous(breaks = log_zero_inflated(ticks), labels = c("0", "0.1", "1", "10", "100", "1k", "10k"),
+                       limits = c(log_zero_inflated(0), NA), expand = expansion(mult = 0.035)) +
     scale_x_continuous(breaks = 1:3, labels = names(duty_colours), limits = c(0.55, 3.45), expand = c(0, 0)) +
     duty_scales() + compact + theme(panel.grid.major.x = element_blank()) +
-    labs(title = panel_heading("A", "Means by shift"), x = "Shift", y = "Mean melanopic EDI (lx)")
+    labs(title = panel_heading("A", "Geometric means"), x = "Shift", y = "Melanopic EDI (lx)")
 
   full <- subset(light$minutes, shift_id %in% light$shifts$shift_id[light$shifts$complete] & is.finite(edi))
   # Evaluate each person's empirical CDF separately, giving people equal weight under unequal rosters.
@@ -191,7 +213,7 @@ write_exposure_figure <- function(light, path) {
     scale_x_continuous(breaks = log10(1 + c(0, 10, 1000, 100000)),
                        labels = c("0", "10", "1k", "100k"), expand = expansion(mult = 0.02)) +
     scale_y_continuous(breaks = seq(0, 100, 25), limits = c(0, 100), expand = expansion(add = 2)) +
-    duty_scales(shapes = FALSE) + compact +
+    duty_scales(shapes = FALSE) + compact + theme(plot.margin = margin(4, 6, 4, 2)) +
     labs(title = panel_heading("B", "Minute distributions"), x = "Melanopic EDI (lx)", y = "Minutes at or below (%)")
 
   # Plot equal-weight percentiles of the per-person percentage within each 30-minute bin.
@@ -232,7 +254,7 @@ coverage_timeline <- function(light) {
     geom_vline(xintercept = 1:6, colour = "#e3ddca", linewidth = 0.50) +
     geom_rect(aes(xmin = left, xmax = right, ymin = row - 0.3, ymax = row + 0.3, fill = status)) +
     scale_fill_manual(NULL, values = fills, breaks = names(fills),
-                      labels = c("Logged", "Outside study window", "Absent within window")) +
+                      labels = c("Logged at 1-minute intervals", "Outside study window", "Absent within window")) +
     scale_x_continuous(breaks = (1:7) - 0.5, labels = 1:7, limits = c(0, 7), expand = expansion(add = 0.03)) +
     scale_y_continuous(breaks = seq_along(ids), labels = rev(ids), expand = expansion(add = 0.15)) +
     report_style() +

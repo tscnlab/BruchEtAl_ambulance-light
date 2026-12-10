@@ -25,6 +25,7 @@ summarise_light <- function(minutes, by) {
   groups <- split(minutes, minutes[by], drop = TRUE)
   out <- do.call(rbind, lapply(groups, function(g) {
     data.frame(g[1L, by, drop = FALSE], minutes = nrow(g), mean_edi = mean(g$edi),
+               geo_edi = exp_zero_inflated(mean(log_zero_inflated(g$edi))),
                median_edi = median(g$edi), pct_250 = 100 * mean(g$edi >= 250),
                pct_zero = 100 * mean(g$edi == 0))
   }))
@@ -36,12 +37,80 @@ group_summary <- function(participant) {
   groups <- split(participant, participant$shift, drop = TRUE)
   out <- do.call(rbind, lapply(groups, function(g) {
     data.frame(shift = g$shift[1L], n_people = nrow(g), minutes = sum(g$minutes),
+               geo_edi = mean(g$geo_edi), geo_edi_q1 = unname(quantile(g$geo_edi, .25)),
+               geo_edi_q3 = unname(quantile(g$geo_edi, .75)),
                mean_edi = median(g$mean_edi), mean_edi_q1 = unname(quantile(g$mean_edi, .25)),
                mean_edi_q3 = unname(quantile(g$mean_edi, .75)), median_edi = median(g$median_edi),
                pct_250 = median(g$pct_250), pct_zero = median(g$pct_zero))
   }))
   rownames(out) <- NULL
   out
+}
+
+# Pair a complete eight-hour duty with its next sixteen hours if all 960
+# light readings are present and the roster assigns no work in that interval.
+paired_off_duty_light <- function(shifts, records) {
+  people <- split(records, records$participant)
+  windows <- do.call(rbind, lapply(seq_len(nrow(shifts)), function(i) {
+    duty <- shifts[i, ]
+    sensor <- people[[duty$participant]]
+    from <- duty$end
+    until <- from + 16 * 3600
+    during <- !is.na(sensor$shift_id) & sensor$shift_id == duty$shift_id
+    after <- sensor$time >= from & sensor$time < until
+    another_duty <- any(shifts$participant == duty$participant & shifts$start < until & shifts$end > from)
+    off_observed <- sum(is.finite(sensor$edi[after]))
+    eligible <- duty$complete && off_observed == 960L && !another_duty
+    data.frame(duty[c("participant", "shift", "shift_id")], on_minutes = duty$minutes,
+               off_minutes = off_observed, another_duty, eligible,
+               on_log = if (eligible) mean(log_zero_inflated(sensor$edi[during])) else NA_real_,
+               off_log = if (eligible) mean(log_zero_inflated(sensor$edi[after])) else NA_real_)
+  }))
+  matched <- windows[windows$eligible, ]
+  groups <- split(matched, matched[c("participant", "shift")], drop = TRUE)
+  # Equal-length periods make averaging their log means equivalent to pooling
+  # that worker's eligible minutes within each shift type and duty status.
+  personal <- do.call(rbind, lapply(groups, function(g) {
+    data.frame(g[1, c("participant", "shift")], duties = nrow(g),
+               on_geo_edi = exp_zero_inflated(mean(g$on_log)),
+               off_geo_edi = exp_zero_inflated(mean(g$off_log)))
+  }))
+  # Invert the transform before dividing lux summaries. Workers with zero
+  # off-duty exposure have no defined ratio and retain their absolute values.
+  personal$ratio_on_off <- with(personal, ifelse(off_geo_edi > 0, on_geo_edi / off_geo_edi, NA_real_))
+  group <- do.call(rbind, lapply(split(personal, personal$shift, drop = TRUE), function(g) {
+    data.frame(shift = g$shift[1L], n_people = nrow(g), duties = sum(g$duties),
+               on_geo_edi = mean(g$on_geo_edi), off_geo_edi = mean(g$off_geo_edi),
+               n_ratios = sum(!is.na(g$ratio_on_off)),
+               median_ratio_on_off = median(g$ratio_on_off, na.rm = TRUE))
+  }))
+  list(windows = windows, participant = personal, group = group)
+}
+
+# Bound each run at the duty edges. Consecutive threshold minutes within a
+# complete duty form one bout, including one-minute bouts and bright edges.
+bright_bouts <- function(full) {
+  duties <- do.call(rbind, lapply(split(full, full$shift_id), function(g) {
+    g <- g[order(g$time), ]
+    runs <- rle(g$edi >= 250)
+    lengths <- runs$lengths[runs$values]
+    data.frame(g[1L, c("participant", "shift", "shift_id")],
+               n_bouts = length(lengths), bright_minutes = sum(lengths))
+  }))
+  groups <- split(duties, duties[c("participant", "shift")], drop = TRUE)
+  personal <- do.call(rbind, lapply(groups, function(g) {
+    n <- sum(g$n_bouts)
+    data.frame(g[1L, c("participant", "shift")], duties = nrow(g), n_bouts = n,
+               bouts_per_duty = mean(g$n_bouts),
+               minutes_per_bout = if (n > 0) sum(g$bright_minutes) / n else NA_real_)
+  }))
+  group <- do.call(rbind, lapply(split(personal, personal$shift, drop = TRUE), function(g) {
+    data.frame(shift = g$shift[1L], n_people = nrow(g), duties = sum(g$duties),
+               n_bouts = sum(g$n_bouts), n_with_bouts = sum(g$n_bouts > 0),
+               bouts_per_duty = median(g$bouts_per_duty),
+               minutes_per_bout = median(g$minutes_per_bout, na.rm = TRUE))
+  }))
+  list(duties = duties, participant = personal, group = group)
 }
 
 coverage_intervals <- function(minute, status, participant) {
@@ -94,7 +163,7 @@ recording_coverage <- function(windows, shifts, records, anchor) {
        duty_coverage = do.call(rbind, duty_audit))
 }
 
-# Person-by-shift means are the observations. Condition on the shift categories
+# Person-by-shift offset geometric means are the observations. Condition on the shift categories
 # actually observed for each worker. Reference: Skillings & Mack (1981),
 # doi:10.1080/00401706.1981.10486261 (incomplete-block rank statistic).
 shift_comparisons <- function(participant) {
@@ -108,7 +177,7 @@ shift_comparisons <- function(participant) {
     k <- nrow(block)
     if (k < 2L) next
     labels <- match(block$shift, shifts)
-    scores <- sqrt(12 / (k + 1)) * (rank(block$mean_edi) - (k + 1) / 2)
+    scores <- sqrt(12 / (k + 1)) * (rank(block$geo_edi) - (k + 1) / 2)
     observed[labels] <- observed[labels] + scores
     # Under permutation each rank has the same marginal variance, and the
     # block scores sum to zero. This also handles averaged ranks at ties.
@@ -134,10 +203,10 @@ shift_comparisons <- function(participant) {
                         permutations = length(distribution), extreme = extreme,
                         p = extreme / length(distribution))
   pairwise <- do.call(rbind, combn(shifts, 2L, function(pair) {
-    a <- subset(participant, shift == pair[1], c(participant, mean_edi))
-    b <- subset(participant, shift == pair[2], c(participant, mean_edi))
+    a <- subset(participant, shift == pair[1], c(participant, geo_edi))
+    b <- subset(participant, shift == pair[2], c(participant, geo_edi))
     pairs <- merge(a, b, by = "participant", suffixes = c("_first", "_second"))
-    difference <- with(pairs, mean_edi_first - mean_edi_second)
+    difference <- with(pairs, geo_edi_first - geo_edi_second)
     signs <- difference[difference != 0]
     data.frame(first = pair[1], second = pair[2], n = length(difference),
                n_positive = sum(difference > 0), n_tied = sum(difference == 0),
@@ -204,6 +273,7 @@ analyse_light <- function(root = ".") {
          coverage = coverage, minutes = all_minutes,
          participant = participant, group = group_summary(participant),
          bins30 = summarise_light(full, c("participant", "shift", "bin30")),
+         on_off = paired_off_duty_light(shifts, all_minutes), bouts = bright_bouts(full),
          tests = shift_comparisons(participant), sensitivity = group_summary(all_available),
          sensitivity_without_disputed_early = group_summary(uncontested),
          sensitivity_concordant_ids = group_summary(participant[concordant, ])),

@@ -13,7 +13,7 @@
   <label for="trace-cursor">Inspect a minute</label>
   <input id="trace-cursor" type="range" min="0" max="1439" step="1" value="720">
   <output id="trace-readout" for="trace-person trace-day trace-cursor"></output>
-  <p>Gold shows daylight in Munich for an illustrative week, 2–8 October. Day 1 uses the first day of that week for every worker. Grey in the traces marks missing readings. In the rest strip, purple marks rest inferred from movement, cream marks other scored time and grey marks unscored time. The light trace uses a base-10 logarithm of (1 + EDI) and the movement trace a square-root scale. Both retain recorded zeros and label original units. Coloured backgrounds mark early, late and night duties.</p>
+  <p>Gold in the daylight strip shows daylight in Munich for an illustrative week, 2–8 October. Day 1 uses the first day of that week for every worker. In each trace, peach marks early duty, teal late duty, lavender night duty, white recorded off-duty time and grey missing readings. In the rest strip, purple marks rest inferred from movement, cream marks other scored time and grey marks unscored time. The light trace uses a base-10 logarithm of (1 + EDI) and the movement trace a square-root scale. Both retain recorded zeros and label original units.</p>
 </details>
 <style>
 #trace-explorer { margin: 1.4rem 0 2rem; padding: .8rem 1rem; border: 1px solid #becbcb; border-radius: 4px; }
@@ -37,7 +37,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const svg = document.getElementById('trace-plot');
   const readout = document.getElementById('trace-readout');
   const namespace = 'http://www.w3.org/2000/svg';
-  const dutyColors = {Early: '#996600', Late: '#07756e', Night: '#575599'};
+  const dutyColors = {Early: '#9b5636', Late: '#07756e', Night: '#575599'};
+  const dutyBackgrounds = {Early: '#efc9bb', Late: '#c1e0d9', Night: '#d9d4e9'};
   const channels = [
     {key: 'pim', label: 'Wrist movement (PIM counts/min)', color: '#324b50', ticks: [0, 10000, 50000], squareRoot: true},
     {key: 'edi', label: 'Melanopic EDI (lx)', color: '#086b71', ticks: [0, 10, 1000, 100000]}
@@ -106,18 +107,18 @@ document.addEventListener('DOMContentLoaded', () => {
       const top = 96 + i * 131, bottom = top + 92, vals = d[c.key];
       const y = value => bottom - (c.squareRoot ? Math.sqrt(value / c.maximum) : Math.log10(1 + value) / Math.log10(1 + c.maximum)) * (bottom-top);
       label(left, top-7, c.label);
-      element('rect', {x:left, y:top, width:right-left, height:bottom-top, fill:'#fdf6e3'});
+      element('rect', {x:left, y:top, width:right-left, height:bottom-top, fill:'white'});
       for (const duty of d.intervals) {
-        element('rect', {x:x(duty.start),y:top,width:x(duty.end)-x(duty.start),height:bottom-top,fill:dutyColors[duty.shift],opacity:.15});
+        element('rect', {x:x(duty.start),y:top,width:x(duty.end)-x(duty.start),height:bottom-top,fill:dutyBackgrounds[duty.shift]});
       }
       for (let j = 0; j < vals.length;) {
         if (vals[j] != null) { j++; continue; }
         const start = j;
         while (j < vals.length && vals[j] == null) j++;
-        element('rect', {x:x(start), y:top, width:x(j)-x(start), height:bottom-top, fill:'#e2e6e5'});
+        element('rect', {x:x(start), y:top, width:x(j)-x(start), height:bottom-top, fill:'#c4c7c6'});
       }
       for (const val of c.ticks) {
-        element('line', {x1:left,x2:right,y1:y(val),y2:y(val),stroke:'#d7d4be'});
+        element('line', {x1:left,x2:right,y1:y(val),y2:y(val),stroke:'#dbe0de'});
         label(left-5, y(val)+3, val >= 1000 ? val/1000+'k' : val, 'end');
       }
       let path = '', running = false;

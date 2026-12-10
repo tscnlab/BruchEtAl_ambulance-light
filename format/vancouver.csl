@@ -48,6 +48,16 @@
               </group>
             </group>
           </if>
+          <else-if type="paper-conference">
+            <group delimiter=". ">
+              <text variable="container-title" prefix="In: "/>
+              <group delimiter="; ">
+                <group delimiter=": "><text variable="publisher-place"/><text variable="publisher"/></group>
+                <text macro="year"/>
+              </group>
+              <text variable="page" prefix="p. "/>
+            </group>
+          </else-if>
           <else>
             <group delimiter="; ">
               <group delimiter=": ">

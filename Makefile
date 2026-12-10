@@ -1,4 +1,5 @@
-.PHONY: render restore
+.PHONY: render restore submission
+PYTHON ?= python3
 
 # Keep PDF creation metadata stable across clean builds of this manuscript.
 export SOURCE_DATE_EPOCH ?= 1796688000
@@ -24,3 +25,8 @@ render: restore
 
 restore:
 	Rscript --vanilla R/restore.R
+
+submission: render
+	mkdir -p submission/jesee
+	Rscript -e 'source("R/lightlogr_transform.R"); source("R/report_analysis.R"); source("R/report_sun.R"); source("R/report_figures.R"); l <- analyse_light(); write_example_traces(l, "submission/jesee/Figure-1.pdf"); write_exposure_figure(l, "submission/jesee/Figure-2.pdf")'
+	$(PYTHON) scripts/submission.py
