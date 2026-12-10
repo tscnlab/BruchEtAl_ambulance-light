@@ -162,15 +162,15 @@ Correspondence to Manuel Spitschan, [manuel.spitschan@tum.de](mailto:manuel.spit
 
 ## Abstract
 
-**Background** In shift workers, rotating schedules change when daylight and electric light reach the eye relative to sleep. Evening light can delay the circadian clock and sleep onset.
+**Background** In shift workers, rotating schedules change when light reaches the eye relative to sleep. Mistimed light can delay the circadian clock.
 
-**Objective** To quantify melanopic light exposure during early, late and night ambulance duties and assess the feasibility of recording light and activity throughout a rotation.
+**Objective** To quantify melanopic exposure across ambulance shifts and assess monitoring feasibility.
 
-**Methods** Eight ambulance personnel aged 23–31 years in Munich, Germany, wore wrist sensors that recorded light and activity every minute for seven rostered days. We collected duty schedules, shift diaries of sleep and perceived sunlight, and end-of-study reports of sensor comfort.
+**Methods** Eight ambulance personnel aged 23–31 years in Munich, Germany, wore wrist light and activity sensors for seven rostered days and completed shift diaries and comfort questionnaires.
 
-**Results** Across `r sum(counts)` complete duties, workers’ zero-adjusted geometric means of melanopic equivalent daylight illuminance (EDI) averaged `r gm[1]` lx on early shifts, `r gm[2]` lx on late shifts and `r gm[3]` lx on nights (exact within-worker test, *p* = `r fmt(omnibus$p,6)`). The median percentages of duty minutes reaching 250 lx were `r pct(g$pct_250[1])`, `r pct(g$pct_250[2])` and `r pct(g$pct_250[3])`. Median ratios of on-duty exposure to exposure in the following 16 hours off duty were `r ratios[1]`, `r ratios[2]` and `r ratios[3]`, respectively. Participants generally found wrist monitoring acceptable.
+**Results** Across `r sum(counts)` complete duties, workers’ zero-adjusted geometric means of melanopic equivalent daylight illuminance averaged `r gm[1]` lx on early, `r gm[2]` lx on late and `r gm[3]` lx on night shifts (exact *p* = `r fmt(omnibus$p,6)`). Median percentages of duty minutes reaching 250 lx were `r pct(g$pct_250[1])`, `r pct(g$pct_250[2])` and `r pct(g$pct_250[3])`, respectively. Median on-duty to post-duty exposure ratios were `r ratios[1]`, `r ratios[2]` and `r ratios[3]`, respectively, using the following 16 hours off duty. Participants generally found monitoring acceptable.
 
-**Significance** Minute recordings resolved brief bright exposures within otherwise dim night duties. Workers typically experienced about `r fmt(bouts$bouts_per_duty[3])` episodes per night duty, lasting about `r fmt(bouts$minutes_per_bout[3])` minutes each.
+**Significance** Workers typically experienced `r xfun::numbers_to_words(round(bouts$bouts_per_duty[3]))` bright episodes per night duty, each lasting about `r xfun::numbers_to_words(round(bouts$minutes_per_bout[3]))` minutes.
 
 ## Impact statement
 
