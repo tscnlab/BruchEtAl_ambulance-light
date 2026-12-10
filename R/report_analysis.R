@@ -211,6 +211,7 @@ shift_comparisons <- function(participant) {
     data.frame(first = pair[1], second = pair[2], n = length(difference),
                n_positive = sum(difference > 0), n_tied = sum(difference == 0),
                median_difference = median(difference),
+               min_difference = min(difference), max_difference = max(difference),
                p = if (length(signs)) binom.test(sum(signs > 0), length(signs))$p.value else 1)
   }, simplify = FALSE))
   pairwise$p_holm <- p.adjust(pairwise$p, method = "holm")

@@ -16,7 +16,7 @@ from openpyxl.utils import get_column_letter
 
 ROOT = Path(__file__).resolve().parents[1]
 JOURNAL = ROOT / "submission" / "jesee"
-PREPRINT = ROOT / "submission" / "biorxiv"
+PREPRINT = ROOT / "submission" / "medrxiv"
 
 
 def text(node):

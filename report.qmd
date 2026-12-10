@@ -82,6 +82,8 @@ pct <- function(x) paste0(fmt(x, 1), "%")
 time_bins <- with(light$bins30, tapply(pct_250, list(bin30, shift), median))
 omnibus <- light$tests$omnibus
 pairs <- light$tests$pairwise
+comfort <- subset(feasibility$experience, item == "Discomfort" & answer == "No")
+comfort_ci <- 100 * binom.test(comfort$workers, comfort$total)$conf.int
 adjusted <- setNames(vapply(pairs$p_holm, function(x) format(signif(x, 3), trim = TRUE), ""),
                      paste(pairs$first, pairs$second, sep = "-"))
 example_worker <- light$example_participant
@@ -162,11 +164,11 @@ Correspondence to Manuel Spitschan, [manuel.spitschan@tum.de](mailto:manuel.spit
 
 ## Abstract
 
-**Background** In shift workers, rotating schedules change when light reaches the eye relative to sleep. Mistimed light can delay the circadian clock.
+**Background** Rotating shifts change when light reaches the eye relative to sleep. Mistimed light can delay the circadian clock.
 
 **Objective** To quantify melanopic exposure across ambulance shifts and assess monitoring feasibility.
 
-**Methods** Eight ambulance personnel aged 23–31 years in Munich, Germany, wore wrist light and activity sensors for seven rostered days and completed shift diaries and comfort questionnaires.
+**Methods** In this longitudinal observational pilot, eight ambulance personnel aged 23–31 in Munich, Germany, wore wrist light and activity sensors for seven rostered days and completed diaries and comfort questionnaires.
 
 **Results** Across `r sum(counts)` complete duties, workers’ zero-adjusted geometric means of melanopic equivalent daylight illuminance averaged `r gm[1]` lx on early, `r gm[2]` lx on late and `r gm[3]` lx on night shifts (exact *p* = `r fmt(omnibus$p,6)`). Median percentages of duty minutes reaching 250 lx were `r pct(g$pct_250[1])`, `r pct(g$pct_250[2])` and `r pct(g$pct_250[3])`, respectively. Median on-duty to post-duty exposure ratios were `r ratios[1]`, `r ratios[2]` and `r ratios[3]`, respectively, using the following 16 hours off duty. Participants generally found monitoring acceptable.
 
@@ -191,27 +193,27 @@ An ambulance crew may work in a brightly lit treatment area and rest in darkness
 
 ## Participants and methods
 
-Eight full-time ambulance personnel in Munich, Germany, took part in September and October 2025. The cohort was described in a thesis and conference abstract [@bruch; @bruchsymposium]. The six paramedics and two emergency medical technicians included four women and four men aged 23–31 years (mean 25.3). Each seven-day roster included at least two night shifts. Of ten planned participants, one was excluded after an activity-channel failure and one because of illness.
+This longitudinal observational pilot followed volunteers through seven consecutive days of their usual rosters in Munich, Germany, in September and October 2025 [@bruch; @bruchsymposium]. We recruited full-time ambulance personnel aged 18 years or older, free of acute illness that could interfere with work or participation, with at least two night shifts and at most three days off during observation. We used the [STROBE cohort checklist](https://www.strobe-statement.org/checklists/) to report this longitudinal study. The target was ten workers for this exploratory pilot. The study records give no formal sample-size calculation or count of workers approached.
 
 Participants wore an ActLumus sensor (AL0101, Condor Instruments, São Paulo, Brazil) on the wrist during usual duties and time off. It recorded light, activity and temperature every minute. We analysed melanopic EDI, the illuminance of standard daylight that gives the same melanopsin-weighted irradiance as the measured light, in lux (lx) [@cie]. Duties ran from 06:30–14:30 (early), 14:30–22:30 (late) or 22:30–06:30 (night). For Figure 1A–B, we selected a worker with complete recordings of all three shift types whose roster returned directly from night to late duty. All solar markers use an illustrative Munich week (2–8 October 2025, 48.149°N, 11.570°E) to protect recording dates.
 
-For each worker and shift type we pooled duties with all 480 readings. LightLogR 0.10.3’s zero-inclusive transformation adds 0.1 lx to each reading before taking the geometric mean and subtracts it afterwards [@lightlogr; @darkness]. We averaged these adjusted geometric means across workers. For on/off comparisons, each complete duty was paired with its next 16 hours if all off-duty readings were available and no duty intervened. We pooled paired minutes by worker, shift type and duty status and report the median within-worker ratio.
+For each worker and shift type we pooled duties with all 480 readings. LightLogR 0.10.3’s zero-inclusive transformation adds 0.1 lx to each reading before taking the geometric mean and subtracts it afterwards [@lightlogr; @darkness]. We averaged these adjusted geometric means with equal weight per worker. We used observed minutes without imputation. Sensitivity analyses admitted partial duties, omitted two workers with uncertain record linkage or omitted two early shifts with conflicting start times. For on/off comparisons, each complete duty was paired with its next 16 hours if all off-duty readings were available and no duty intervened. We pooled paired minutes by worker, shift type and duty status and report the median within-worker ratio.
 
 For healthy adults on daytime schedules, Brown et al. recommend at least 250 lx melanopic EDI at the eye during the day, at most 10 lx in the three hours before bedtime and at most 1 lx during sleep [@brown]. We calculated the percentage of minutes reaching 250 lx over each shift type and in successive half-hours. Consecutive minutes at or above 250 lx within a duty formed one bright episode. We report medians across workers for episode count per duty and mean episode duration.
 
-In R 4.5.0 we compared workers’ adjusted geometric means using the Skillings–Mack rank statistic for incomplete blocks [@skillings]. We enumerated all permutations of the available shift labels within workers to obtain an exact *p* value under within-worker exchangeability. Pairwise comparisons used two-sided exact sign tests with Holm adjustment.
+In R 4.5.0 we made exploratory within-worker comparisons of adjusted geometric means using the Skillings–Mack rank statistic for incomplete blocks [@skillings]. We enumerated permutations of observed shift labels within workers, assuming exchangeability under the null. Pairwise comparisons used two-sided exact sign tests and Holm adjustment. We estimated the median paired exposure difference for each contrast. For seven independent pairs the observed range gives a distribution-free 98.4% confidence interval (CI) for the population median difference. We made no covariate adjustment.
 
 To estimate sustained rest independently of light, we adapted the Munich Actimetry Sleep Detection Algorithm [@masda]. Three consecutive 10-minute activity bins at or below 15% of the local 24-hour mean initiated a rest episode. Correlation with the subsequent activity pattern determined its end. Bins required complete minute records and at least 12 hours of valid local context. We summarized rest during each fully scored duty and over the following 16 hours if that entire period was scorable and free of further duties. As sensitivity analyses, we repeated the scoring at 10% and 25% of the local activity mean.
 
-Shift diaries recorded sleep on duty and perceived sunlight relative to days off. End-of-study questionnaires addressed discomfort and changes in general or sleep behaviour. Items without an explicit response were coded as missing. OpenAI Codex (desktop version 26.1120.50957, model gpt-6.2-astra, reasoning effort set to “ultra”) assisted with manuscript preparation, analysis code and figure generation.
+Shift diaries recorded sleep on duty and perceived sunlight relative to days off. End-of-study questionnaires addressed discomfort and changes in general or sleep behaviour. Items without an explicit response were coded as missing. We calculated an exact binomial 95% CI for the proportion of workers reporting no discomfort. OpenAI Codex (desktop version 26.1120.50957, model gpt-6.2-astra, reasoning effort set to “ultra”) assisted with manuscript preparation, analysis code and figure generation.
 
 ## Results
 
 ### Recording coverage and feasibility
 
-The eight rosters comprised `r nrow(light$shifts)` duties and `r sum(light$roster$code == "F")` days off. Of `r fmt(sum(audit$scheduled_minutes))` scheduled duty minutes, `r fmt(sum(audit$recorded_minutes))` were recorded within the study windows. Three duties had partial coverage because `r fmt(sum(audit$trimmed_minutes))` scheduled minutes fell outside the study windows, and recording began `r sum(audit$absent_minutes)` minutes into one early shift (Figure 1C).
+Of ten planned workers, one was excluded after an activity-channel failure and one became ill during monitoring. The eight analysed workers (six paramedics and two emergency medical technicians) included four women and four men, aged 23–31 years (mean 25.3, SD 2.8), with shift experience ranging from months to six years. Their `r nrow(light$roster)` roster days comprised `r nrow(light$shifts)` duties and `r sum(light$roster$code == "F")` days off. Of `r fmt(sum(audit$scheduled_minutes))` scheduled duty minutes, `r fmt(sum(audit$recorded_minutes))` were recorded within the study windows. Three duties had partial coverage because `r fmt(sum(audit$trimmed_minutes))` scheduled minutes fell outside the study windows, and recording began `r sum(audit$absent_minutes)` minutes into one early shift (Figure 1C).
 
-At the end of the rotation, workers described how the sensor felt during routine duties (@tbl-feasibility). Seven reported no discomfort. One described sweating and pressure from the strap during physical work. All eight reported unchanged sleep behaviour, and seven reported unchanged general behaviour.
+At the end of the rotation, workers described how the sensor felt during routine duties (@tbl-feasibility). Seven of eight reported no discomfort (`r pct(100 * comfort$workers / comfort$total)`, exact 95% CI `r fmt(comfort_ci[1],1)`–`r pct(comfort_ci[2])`). One described sweating and pressure from the strap during physical work. All eight reported unchanged sleep behaviour, and seven reported unchanged general behaviour.
 
 ```{r}
 #| output: asis
@@ -230,7 +232,7 @@ if (knitr::is_html_output()) {
 
 ### Melanopic light exposure by shift type
 
-The `r counts[1]` complete early, `r counts[2]` late and `r counts[3]` night duties contributed `r fmt(full_minutes)` minutes. Worker-specific adjusted geometric means averaged `r gm[1]`, `r gm[2]` and `r gm[3]` lx, respectively (Figure 2A). Exposure differed by shift type (Skillings–Mack statistic `r fmt(omnibus$statistic,2)`, exact *p* = `r fmt(omnibus$p,6)`). All `r pairs$n[3]` workers with late and night duties had higher exposure on late duties (median paired difference `r fmt(pairs$median_difference[3],1)` lx, Holm-adjusted *p* = `r adjusted["Late-Night"]`). Exposure was higher on early than night duties in all `r pairs$n[2]` pairs and on early than late duties in all `r pairs$n[1]` pairs (adjusted *p* = `r adjusted["Early-Night"]` and `r adjusted["Early-Late"]`, respectively).
+The `r counts[1]` complete early, `r counts[2]` late and `r counts[3]` night duties contributed `r fmt(full_minutes)` minutes from `r g$n_people[1]`, `r g$n_people[2]` and `r g$n_people[3]` workers, respectively. Worker-specific adjusted geometric means averaged `r gm[1]`, `r gm[2]` and `r gm[3]` lx, respectively (Figure 2A). Exposure differed by shift type (Skillings–Mack statistic `r fmt(omnibus$statistic,2)`, exact *p* = `r fmt(omnibus$p,6)`). All `r pairs$n[3]` workers with late and night duties had higher exposure on late duties (median paired difference `r fmt(pairs$median_difference[3],1)` lx, 98.4% CI `r fmt(pairs$min_difference[3],2)`–`r fmt(pairs$max_difference[3],2)` lx, Holm-adjusted *p* = `r adjusted["Late-Night"]`). Exposure was higher on early than night duties in all `r pairs$n[2]` pairs and on early than late duties in all `r pairs$n[1]` pairs (median paired differences `r fmt(pairs$median_difference[2],1)` and `r fmt(pairs$median_difference[1],1)` lx, both adjusted *p* = `r adjusted["Early-Night"]`).
 
 Complete post-duty light records were available after `r on_off$duties[1]` early, `r on_off$duties[2]` late and `r on_off$duties[3]` night duties. Median within-worker on/off ratios were `r ratios[1]`, `r ratios[2]` and `r ratios[3]`, respectively (`r paste(on_off$n_ratios, collapse = ", ")` workers). The median numbers of bright episodes per duty were `r paste(fmt(bouts$bouts_per_duty, 2), collapse = ", ")`. Among workers with bright episodes (`r paste(bouts$n_with_bouts, collapse = ", ")`), median worker-specific mean durations were `r paste(fmt(bouts$minutes_per_bout,1), collapse = ", ")` minutes.
 
@@ -260,7 +262,7 @@ Brown et al.’s daytime recommendation concerns light reaching the eye in peopl
 
 There is no established set of melanopic EDI targets for early, late and night duties across a rapidly rotating roster. Clinical guidance recognizes that adaptation to nights is generally unrealistic on a rapidly rotating roster [@aasm]. Zauner and Plischke designed lighting for a rotating industrial workforce that lowered melanopic EDI at the eye at night while maintaining photopic illuminance at the work surface [@nightdesign]. For an ambulance crew, the same night duty may include an opportunity to sleep and a call that requires immediate alertness. Here workers reported sleep on `r diary$sleep_yes[3]` of `r diary$n[3]` nights, and wrist EDI was lower during sustained rest in every worker with night data. The diaries lack episode times, so agreement with individual sleep episodes cannot be assessed. Quiet wakefulness can resemble sleep in wrist actigraphy [@gao]. Raising the inactivity cutoff from 10% to 25% classified about `r fmt(diff(night_sens$rest_minutes[match(c("10% threshold","25% threshold"),night_sens$method)])/60,1)` additional hours as rest after nights. Thus the threshold materially affects estimates of post-night rest duration.
 
-This study covers one autumn week per worker. The observational rosters and small number of paired workers limit inference about shift effects independent of duty order, daylight and call assignments. Circadian phase and subsequent health outcomes were unmeasured. Linking seasonal light records to timed calls and sleep diaries could identify which exposures precede sleep or interrupt rest on duty.
+The volunteers were young, worked at least two nights in the sampled week and were observed in Munich in autumn. Exposure and acceptability may differ in older crews, on other rosters or in seasons with different daylight hours. Only five to seven workers contributed to each paired contrast. Duty order, daylight and call assignments may explain part of the observed differences. Requiring 16 duty-free hours after work excluded quick returns, so recovery estimates describe shifts with a longer break. Circadian phase and subsequent health outcomes were unmeasured. Linking seasonal light records to timed calls and sleep diaries could identify which exposures precede sleep or interrupt rest on duty.
 
 ## Data and code availability
 
@@ -285,7 +287,7 @@ Contributions are reported using the CRediT taxonomy.
 
 ## Funding
 
-The Max Planck Research Group Translational Sensory & Circadian Neuroscience funded the study.
+The Max Planck Research Group Translational Sensory & Circadian Neuroscience funded the study. The funder had no role in study design, data collection, analysis, interpretation or the decision to submit.
 
 ## Ethical approval
 
